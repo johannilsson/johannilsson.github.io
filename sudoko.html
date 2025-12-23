@@ -1,0 +1,546 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Sudoku for Kids 4x4</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Fredoka', sans-serif;
+            background-color: #f0f9ff;
+            touch-action: manipulation;
+            overscroll-behavior: none;
+            user-select: none;
+            -webkit-user-select: none;
+            height: 100vh;
+            width: 100vw;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        /* --- Grid Layout --- */
+        .grid-container {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+            background-color: #3b82f6;
+            padding: 10px;
+            border-radius: 20px;
+            width: 100%;
+            max-width: 360px;
+            aspect-ratio: 1;
+            box-shadow: 0 10px 20px -5px rgba(59, 130, 246, 0.4);
+        }
+
+        .sub-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            grid-template-rows: 1fr 1fr;
+            gap: 4px;
+            background-color: #93c5fd;
+            border-radius: 12px;
+            overflow: hidden;
+            border: 2px solid #60a5fa;
+        }
+
+        .cell {
+            background-color: white;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 2.2rem;
+            font-weight: 700;
+            color: #2563eb;
+            cursor: pointer;
+            transition: all 0.1s;
+            position: relative;
+        }
+
+        /* Initial Clues - distinctive but editable */
+        .cell.initial {
+            color: #1e3a8a; /* Darker blue for clues */
+        }
+
+        /* Selected State */
+        .cell.selected {
+            background-color: #fef08a !important; /* Yellow */
+            box-shadow: inset 0 0 0 4px #fbbf24;
+            transform: scale(0.96);
+            border-radius: 6px;
+        }
+
+        /* Highlight matching numbers */
+        .cell.highlight-same {
+            background-color: #dbeafe !important;
+        }
+
+        /* Error States */
+        .cell.wrong {
+            background-color: #fee2e2 !important;
+            color: #dc2626 !important;
+            animation: shake 0.5s;
+        }
+
+        @keyframes shake {
+            10%, 90% { transform: translateX(-2px); }
+            20%, 80% { transform: translateX(2px); }
+            30%, 50%, 70% { transform: translateX(-4px); }
+            40%, 60% { transform: translateX(4px); }
+        }
+
+        @keyframes pop {
+            0% { transform: scale(0.8); }
+            50% { transform: scale(1.1); }
+            100% { transform: scale(1); }
+        }
+        
+        .pop-anim {
+            animation: pop 0.2s ease-out;
+        }
+
+        /* --- Numpad --- */
+        .numpad-container {
+            display: flex;
+            justify-content: center;
+            gap: 12px;
+            padding: 10px;
+        }
+
+        .numpad-btn {
+            background-color: white;
+            border: 3px solid #cbd5e1;
+            border-bottom-width: 6px;
+            border-radius: 16px;
+            width: 64px;
+            height: 64px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 2rem;
+            font-weight: bold;
+            color: #3b82f6;
+            transition: all 0.1s;
+            cursor: pointer;
+        }
+
+        .numpad-btn:active {
+            transform: translateY(3px);
+            border-bottom-width: 3px;
+            background-color: #eff6ff;
+        }
+
+        .numpad-btn.eraser {
+            color: #ef4444;
+            border-color: #fca5a5;
+        }
+
+        /* --- Modal --- */
+        .modal {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0,0,0,0.6);
+            backdrop-filter: blur(4px);
+            z-index: 100;
+            align-items: center;
+            justify-content: center;
+            opacity: 0;
+            transition: opacity 0.3s;
+        }
+
+        .modal.show {
+            display: flex;
+            opacity: 1;
+        }
+
+        .modal-content {
+            background: white;
+            padding: 2rem;
+            border-radius: 30px;
+            text-align: center;
+            transform: scale(0.8);
+            transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+            max-width: 90%;
+            width: 340px;
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
+            border: 4px solid #60a5fa;
+        }
+
+        .modal.show .modal-content {
+            transform: scale(1);
+        }
+
+        /* --- Confetti --- */
+        #confetti-canvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 50;
+        }
+    </style>
+</head>
+<body class="pt-6">
+
+    <canvas id="confetti-canvas"></canvas>
+
+    <!-- Header -->
+    <header class="mb-4 text-center z-10 select-none px-4">
+        <h1 class="text-4xl font-black text-blue-600 mb-1 tracking-tight">Sudoku Kids</h1>
+        <p class="text-blue-400 font-bold text-sm">Tap ANY box to change the number!</p>
+    </header>
+
+    <!-- Game Board -->
+    <div class="px-4 w-full flex justify-center mb-4 z-10">
+        <div id="game-board" class="grid-container">
+            <!-- Grid initialized by JS -->
+        </div>
+    </div>
+
+    <!-- Controls -->
+    <div class="w-full max-w-sm px-4 z-10">
+        <div class="numpad-container">
+            <button class="numpad-btn" onclick="handleInput(1)">1</button>
+            <button class="numpad-btn" onclick="handleInput(2)">2</button>
+            <button class="numpad-btn" onclick="handleInput(3)">3</button>
+            <button class="numpad-btn" onclick="handleInput(4)">4</button>
+            <button class="numpad-btn eraser" onclick="handleInput(0)" aria-label="Erase">
+                <svg xmlns="http://www.w3.org/2000/svg" width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/></svg>
+            </button>
+        </div>
+        
+        <div class="flex justify-center mt-6">
+            <button onclick="newGame()" class="px-6 py-3 bg-white border-2 border-blue-200 text-blue-600 rounded-full font-bold hover:bg-blue-50 transition-colors text-sm shadow-sm flex items-center gap-2">
+                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+                New Puzzle
+            </button>
+        </div>
+    </div>
+
+    <!-- Victory Modal -->
+    <div id="victory-modal" class="modal">
+        <div class="modal-content">
+            <div class="text-7xl mb-4 animate-bounce">🎉</div>
+            <h2 class="text-3xl font-black text-blue-600 mb-2">You Did It!</h2>
+            <p class="text-gray-500 mb-6 font-semibold">The puzzle is solved!</p>
+            <button onclick="newGame()" class="w-full py-4 bg-blue-500 text-white rounded-2xl font-black text-xl hover:bg-blue-600 shadow-xl transform active:scale-95 transition-all border-b-4 border-blue-700 active:border-b-0 active:translate-y-1">
+                Play Again ➜
+            </button>
+        </div>
+    </div>
+
+    <script>
+        // --- Game State ---
+        let board = [];
+        let solution = [];
+        let initialBoard = []; // To track which numbers were clues (just for visuals)
+        let selectedCell = null; // {r, c}
+
+        // --- Initialization ---
+        document.addEventListener('DOMContentLoaded', () => {
+            initBoardStructure();
+            newGame();
+            
+            // Keyboard support
+            document.addEventListener('keydown', (e) => {
+                if (e.key >= '1' && e.key <= '4') handleInput(parseInt(e.key));
+                if (e.key === 'Backspace' || e.key === 'Delete') handleInput(0);
+                if (e.key === 'ArrowUp') moveSelection(-1, 0);
+                if (e.key === 'ArrowDown') moveSelection(1, 0);
+                if (e.key === 'ArrowLeft') moveSelection(0, -1);
+                if (e.key === 'ArrowRight') moveSelection(0, 1);
+            });
+        });
+
+        // --- Structure Creation (Run Once) ---
+        function initBoardStructure() {
+            const container = document.getElementById('game-board');
+            container.innerHTML = '';
+
+            const blocks = [
+                [[0,0], [0,1], [1,0], [1,1]], 
+                [[0,2], [0,3], [1,2], [1,3]], 
+                [[2,0], [2,1], [3,0], [3,1]], 
+                [[2,2], [2,3], [3,2], [3,3]] 
+            ];
+
+            blocks.forEach((blockCells) => {
+                const subGrid = document.createElement('div');
+                subGrid.className = 'sub-grid';
+                
+                blockCells.forEach(([r, c]) => {
+                    const cell = document.createElement('div');
+                    cell.className = 'cell';
+                    cell.id = `cell-${r}-${c}`;
+                    cell.onclick = () => selectCell(r, c);
+                    subGrid.appendChild(cell);
+                });
+                
+                container.appendChild(subGrid);
+            });
+        }
+
+        // --- Core Logic ---
+
+        function newGame() {
+            hideModal();
+            stopConfetti();
+            
+            solution = generateValidGrid();
+            
+            // Clone solution to board
+            board = JSON.parse(JSON.stringify(solution));
+            
+            // Create holes (Cells that become 0)
+            const holes = 6 + Math.floor(Math.random() * 3); // 6-8 holes
+            let holesMade = 0;
+
+            while (holesMade < holes) {
+                const r = Math.floor(Math.random() * 4);
+                const c = Math.floor(Math.random() * 4);
+                if (board[r][c] !== 0) {
+                    board[r][c] = 0; // Clear value
+                    holesMade++;
+                }
+            }
+            
+            // Store initial state to color clues differently
+            initialBoard = JSON.parse(JSON.stringify(board));
+
+            selectedCell = null;
+            updateBoardUI();
+        }
+
+        function generateValidGrid() {
+            let grid = [
+                [1, 2, 3, 4],
+                [3, 4, 1, 2],
+                [2, 1, 4, 3],
+                [4, 3, 2, 1]
+            ];
+
+            const shuffle = (arr) => arr.sort(() => Math.random() - 0.5);
+
+            // 1. Shuffle numbers
+            const map = shuffle([1, 2, 3, 4]);
+            for(let r=0; r<4; r++) {
+                for(let c=0; c<4; c++) {
+                    grid[r][c] = map[grid[r][c]-1];
+                }
+            }
+
+            // 2. Shuffle structure
+            if (Math.random() > 0.5) [grid[0], grid[1]] = [grid[1], grid[0]];
+            if (Math.random() > 0.5) [grid[2], grid[3]] = [grid[3], grid[2]];
+            
+            grid = transpose(grid);
+            if (Math.random() > 0.5) [grid[0], grid[1]] = [grid[1], grid[0]];
+            if (Math.random() > 0.5) [grid[2], grid[3]] = [grid[3], grid[2]];
+            grid = transpose(grid);
+
+            if (Math.random() > 0.5) {
+                const temp = [grid[0], grid[1]];
+                grid[0] = grid[2];
+                grid[1] = grid[3];
+                grid[2] = temp[0];
+                grid[3] = temp[1];
+            }
+
+            return grid;
+        }
+
+        function transpose(matrix) {
+            return matrix[0].map((col, i) => matrix.map(row => row[i]));
+        }
+
+        // --- Optimized Rendering ---
+
+        function updateBoardUI() {
+            for(let r=0; r<4; r++) {
+                for(let c=0; c<4; c++) {
+                    const cell = document.getElementById(`cell-${r}-${c}`);
+                    const val = board[r][c];
+                    const isInitial = initialBoard[r][c] !== 0;
+                    
+                    // Reset base classes
+                    cell.className = 'cell';
+
+                    // 1. Content
+                    cell.textContent = val === 0 ? '' : val;
+
+                    // 2. Initial vs User styling (Visual only, no logic lock)
+                    if (isInitial && val === initialBoard[r][c]) {
+                        cell.classList.add('initial');
+                    }
+
+                    // 3. Selection Styling
+                    if (selectedCell && selectedCell.r === r && selectedCell.c === c) {
+                        cell.classList.add('selected');
+                    }
+
+                    // 4. Highlight Same Numbers
+                    if (selectedCell && val !== 0) {
+                         const selectedVal = board[selectedCell.r][selectedCell.c];
+                         if (selectedVal === val && !(selectedCell.r === r && selectedCell.c === c)) {
+                             cell.classList.add('highlight-same');
+                         }
+                    }
+                }
+            }
+        }
+
+        function selectCell(r, c) {
+            selectedCell = {r, c};
+            updateBoardUI();
+        }
+
+        function moveSelection(dr, dc) {
+            if (!selectedCell) {
+                selectedCell = {r: 0, c: 0};
+            } else {
+                let nr = selectedCell.r + dr;
+                let nc = selectedCell.c + dc;
+                if (nr >= 0 && nr < 4 && nc >= 0 && nc < 4) {
+                    selectedCell = {r: nr, c: nc};
+                }
+            }
+            updateBoardUI();
+        }
+
+        function handleInput(num) {
+            if (!selectedCell) return;
+            const {r, c} = selectedCell;
+
+            // Update Logic - No restrictions!
+            board[r][c] = num;
+            
+            // Visual Pop effect
+            const cell = document.getElementById(`cell-${r}-${c}`);
+            cell.classList.remove('pop-anim');
+            void cell.offsetWidth;
+            cell.classList.add('pop-anim');
+
+            updateBoardUI();
+            checkWin();
+        }
+
+        function checkWin() {
+            let isFull = true;
+            let isCorrect = true;
+
+            for(let r=0; r<4; r++) {
+                for(let c=0; c<4; c++) {
+                    if (board[r][c] === 0) isFull = false;
+                    if (board[r][c] !== solution[r][c]) isCorrect = false;
+                }
+            }
+
+            if (isFull) {
+                if (isCorrect) {
+                    startConfetti();
+                    setTimeout(showModal, 400);
+                } else {
+                    highlightErrors();
+                }
+            }
+        }
+
+        function highlightErrors() {
+            for(let r=0; r<4; r++) {
+                for(let c=0; c<4; c++) {
+                    if (board[r][c] !== 0 && board[r][c] !== solution[r][c]) {
+                         const cell = document.getElementById(`cell-${r}-${c}`);
+                         cell.classList.add('wrong');
+                         setTimeout(() => cell.classList.remove('wrong'), 500);
+                    }
+                }
+            }
+        }
+
+        function showModal() {
+            document.getElementById('victory-modal').classList.add('show');
+        }
+
+        function hideModal() {
+            document.getElementById('victory-modal').classList.remove('show');
+        }
+
+        // --- Confetti System ---
+        const canvas = document.getElementById('confetti-canvas');
+        const ctx = canvas.getContext('2d');
+        let particles = [];
+        let animationId = null;
+
+        function resizeCanvas() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        }
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+
+        class Particle {
+            constructor() {
+                this.x = Math.random() * canvas.width;
+                this.y = -20;
+                this.size = Math.random() * 12 + 6;
+                this.speedY = Math.random() * 4 + 2;
+                this.speedX = Math.random() * 2 - 1;
+                this.color = `hsl(${Math.random() * 360}, 90%, 60%)`;
+                this.rotation = Math.random() * 360;
+                this.rotationSpeed = Math.random() * 10 - 5;
+            }
+            update() {
+                this.y += this.speedY;
+                this.x += this.speedX;
+                this.rotation += this.rotationSpeed;
+                if (this.y > canvas.height) {
+                    this.y = -20;
+                    this.x = Math.random() * canvas.width;
+                }
+            }
+            draw() {
+                ctx.save();
+                ctx.translate(this.x, this.y);
+                ctx.rotate(this.rotation * Math.PI / 180);
+                ctx.fillStyle = this.color;
+                ctx.fillRect(-this.size / 2, -this.size / 2, this.size, this.size);
+                ctx.restore();
+            }
+        }
+
+        function startConfetti() {
+            if (animationId) return;
+            particles = [];
+            for (let i = 0; i < 150; i++) {
+                particles.push(new Particle());
+            }
+            animateConfetti();
+        }
+
+        function animateConfetti() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            particles.forEach(p => {
+                p.update();
+                p.draw();
+            });
+            animationId = requestAnimationFrame(animateConfetti);
+        }
+
+        function stopConfetti() {
+            if (animationId) {
+                cancelAnimationFrame(animationId);
+                animationId = null;
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+            }
+        }
+    </script>
+</body>
+</html>
